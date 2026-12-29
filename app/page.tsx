@@ -13,16 +13,24 @@ const features = [
     text: "PrepAI greets you, listens, and asks a follow-up when an answer is thin. Interrupt it and it stops to listen.",
   },
   {
-    title: "Questions from the actual job",
-    text: "Paste the job advert and your questions match what that employer is asking for.",
+    title: "Questions about you and the job",
+    text: "Paste the job advert or add your CV, and it asks about that role and your own projects.",
   },
   {
     title: "Coaching on every answer",
     text: "See what you said, what was missing, and a stronger version built from your own words.",
   },
   {
+    title: "A coding round too",
+    text: "Solve a fresh task in a real editor, run the tests, and get a review of your code.",
+  },
+  {
     title: "Proof that you're improving",
     text: "Retake an interview and watch your scores change, with the one skill to work on next.",
+  },
+  {
+    title: "Reports you can share",
+    text: "Send a private link to a mentor or a friend, and switch it off whenever you like.",
   },
 ];
 
@@ -37,7 +45,7 @@ const engineering = [
   },
   {
     title: "Answers from AI, checked by code",
-    text: "Gemini's reports must match a strict schema before they are saved. Filler words and talk time are counted in code, not guessed.",
+    text: "Everything Gemini writes must match a strict schema. For a coding task, its own solution has to pass its tests in a sandbox before you see it.",
   },
 ];
 
@@ -87,7 +95,7 @@ export default function LandingPage() {
         <section className="border-y border-line bg-surface">
           <div className="mx-auto max-w-6xl px-5 py-16 sm:py-20">
             <h2 className="max-w-xl text-3xl">Reading questions isn&apos;t the same as answering them</h2>
-            <dl className="mt-10 grid gap-x-12 gap-y-9 sm:grid-cols-2">
+            <dl className="mt-10 grid gap-x-12 gap-y-9 sm:grid-cols-2 lg:grid-cols-3">
               {features.map(({ title, text }) => (
                 <div key={title}>
                   <dt className="font-sora text-lg font-semibold">{title}</dt>

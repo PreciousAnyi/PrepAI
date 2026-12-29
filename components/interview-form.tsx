@@ -5,28 +5,11 @@ import { startTransition, useActionState } from "react";
 
 import { FormMessage } from "@/components/brand";
 import { Button } from "@/components/button";
+import { Choice } from "@/components/choice";
+import { CvPicker } from "@/components/cv-picker";
 import { ImagePicker } from "@/components/image-picker";
 import { createInterview } from "@/lib/actions/interview.action";
 import { INTERVIEW_TYPES, LEVELS } from "@/lib/options";
-
-function Choice({ name, label, options }: { name: string; label: string; options: readonly string[] }) {
-  return (
-    <fieldset>
-      <legend className="mb-2 font-medium">{label}</legend>
-      <div className="flex flex-wrap gap-2">
-        {options.map((option, index) => (
-          <label
-            key={option}
-            className="cursor-pointer rounded-xl border border-line px-4 py-3 hover:border-soft has-checked:border-lilac has-checked:bg-brand-deep has-focus-visible:outline-2 has-focus-visible:outline-lilac"
-          >
-            <input type="radio" name={name} value={option} defaultChecked={index === 0} className="sr-only" />
-            {option}
-          </label>
-        ))}
-      </div>
-    </fieldset>
-  );
-}
 
 export function InterviewForm() {
   const router = useRouter();
@@ -89,6 +72,8 @@ export function InterviewForm() {
         </span>
         <textarea className="field min-h-36" name="jobDescription" maxLength={8000} />
       </label>
+
+      <CvPicker />
 
       <ImagePicker name="brandLogo" label="Add the company's logo (optional)" />
 

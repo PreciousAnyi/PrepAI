@@ -62,6 +62,28 @@ export async function signIn(_: FormState, form: FormData): Promise<FormState> {
   redirect("/dashboard");
 }
 
+/** Finishes a Google sign-in that happened in the browser. */
+export async function signInWithGoogle(idToken: string): Promise<FormState> {
+  try {
+    const { uid, email, name, picture, firebase } = await auth.verifyIdToken(idToken);
+    if (firebase.sign_in_provider !== "google.com" || !email)
+      return { error: TRY_AGAIN };
+
+    const profile = db.collection("users").doc(uid);
+    if (!(await profile.get()).exists)
+      await profile.set({
+        name: name ?? email.split("@")[0],
+        email,
+        profileImageUrl: picture ?? "",
+      });
+    await startSession(idToken);
+  } catch (error) {
+    console.error("Google sign-in failed:", error);
+    return { error: TRY_AGAIN };
+  }
+  redirect("/dashboard");
+}
+
 export async function signUp(_: FormState, form: FormData): Promise<FormState> {
   const typed = { name: field(form, "name"), email: field(form, "email") };
   const parsed = signUpSchema.safeParse({

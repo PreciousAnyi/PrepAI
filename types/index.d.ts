@@ -17,6 +17,8 @@ interface Interview {
   coverImage?: string;
   /** True when the questions were written from a pasted job advert. */
   tailored?: boolean;
+  /** True when a CV was used. The CV itself is never saved. */
+  fromCv?: boolean;
   createdAt: string;
 }
 
@@ -62,6 +64,8 @@ interface Feedback {
   answers?: AnswerReview[];
   delivery?: Delivery;
   transcript?: TranscriptMessage[];
+  /** The secret part of the public link, while the report is shared. */
+  shareToken?: string;
 }
 
 /** The small part of a feedback document that lists and charts need. */
@@ -78,7 +82,46 @@ interface CreateInterviewInput {
   amount: string | number;
   jobDescription?: string;
   brandLogo?: string;
+  cv?: File;
 }
+
+interface CodeTest {
+  /** The arguments and the expected result, each written as JSON. */
+  args: string;
+  expected: string;
+}
+
+interface CodeReview {
+  score: number;
+  summary: string;
+  time: string;
+  space: string;
+  strengths: string[];
+  improvements: string[];
+}
+
+interface CodingRound {
+  id: string;
+  userId: string;
+  title: string;
+  topic: string;
+  level: string;
+  statement: string;
+  functionName: string;
+  starterCode: string;
+  tests: CodeTest[];
+  solution: string;
+  /** False until the browser has proved the tests against the solution. */
+  ready: boolean;
+  createdAt: string;
+  // Filled in when the code is handed in.
+  code?: string;
+  passed?: number;
+  review?: CodeReview;
+}
+
+/** What someone may see before handing in: everything but the solution. */
+type CodingTask = Omit<CodingRound, "solution" | "userId" | "ready">;
 
 type Failure = { success: false; message: string };
 type CreateInterviewResult = { success: true; interviewId: string } | Failure;

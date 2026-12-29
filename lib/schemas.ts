@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { INTERVIEW_TYPES, LEVELS } from "./options";
+import { CODING_TOPICS, INTERVIEW_TYPES, LEVELS, MAX_CV_BYTES } from "./options";
 
 /** Images are uploaded straight to Cloudinary; accept nothing else. */
 export const imageUrlSchema = z
@@ -21,6 +21,11 @@ export const interviewSchema = z.object({
     .max(8000, "That job advert is too long. Paste just the main part.")
     .optional(),
   brandLogo: imageUrlSchema,
+  // An empty file is what a form sends when nothing was chosen.
+  cv: z
+    .instanceof(File)
+    .refine((file) => file.size <= MAX_CV_BYTES, "Choose a CV under 3 MB.")
+    .optional(),
 });
 
 export const CATEGORIES = [
@@ -50,4 +55,42 @@ export const feedbackSchema = z.object({
       better: z.string(),
     })
   ),
+});
+
+export const codingInputSchema = z.object({
+  topic: z.enum(CODING_TOPICS),
+  level: z.enum(LEVELS),
+});
+
+const isJson = (text: string) => {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+/** A coding task, as Gemini writes it. */
+export const codingTaskSchema = z.object({
+  title: z.string().max(100),
+  statement: z.string(),
+  functionName: z.string().regex(/^[a-zA-Z_$][\w$]*$/),
+  starterCode: z.string(),
+  solution: z.string(),
+  tests: z
+    .array(z.object({ args: z.string(), expected: z.string() }))
+    .min(3)
+    .transform((tests) =>
+      tests.filter(({ args, expected }) => isJson(expected) && isJson(args) && Array.isArray(JSON.parse(args)))
+    ),
+});
+
+export const codeReviewSchema = z.object({
+  score,
+  summary: z.string(),
+  time: z.string(),
+  space: z.string(),
+  strengths: z.array(z.string()),
+  improvements: z.array(z.string()),
 });

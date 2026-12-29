@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 
 import { PrintButton } from "@/components/print-button";
 import { Report } from "@/components/report";
+import { ShareButton } from "@/components/share-button";
 import { getFeedback, getInterview, getMyAttempts } from "@/lib/data";
 import { requireUser } from "@/lib/session";
 import { buttonClass, formatDate } from "@/lib/styles";
@@ -38,6 +39,7 @@ export default async function FeedbackPage({ params, searchParams }: Props) {
         Practise again
       </Link>
       <PrintButton />
+      <ShareButton key={feedback.id} feedbackId={feedback.id} token={feedback.shareToken} />
       {attempts.length > 1 && (
         <nav aria-label="Your attempts" className="flex w-full flex-wrap items-center gap-2 pt-2">
           <span className="text-soft">Attempts:</span>

@@ -20,13 +20,21 @@ export async function generateJson<T extends z.ZodType>(params: {
   schema: T;
   system: string;
   prompt: string;
+  /** A PDF for Gemini to read along with the prompt. */
+  pdf?: Buffer;
 }): Promise<z.infer<T>> {
-  const jsonSchema = z.toJSONSchema(params.schema);
+  // "input" is what Gemini should send, before we tidy it up.
+  const jsonSchema = z.toJSONSchema(params.schema, { io: "input" });
   delete jsonSchema.$schema;
 
   const response = await getGemini().models.generateContent({
     model: TEXT_MODEL,
-    contents: params.prompt,
+    contents: params.pdf
+      ? [
+          { inlineData: { mimeType: "application/pdf", data: params.pdf.toString("base64") } },
+          { text: params.prompt },
+        ]
+      : params.prompt,
     config: {
       systemInstruction: params.system,
       responseMimeType: "application/json",

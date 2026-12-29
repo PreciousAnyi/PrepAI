@@ -1,15 +1,15 @@
 import "server-only";
 
+import { firebaseConfig } from "./config";
+
 // Firebase's sign-in REST API, called from the server so that visitors don't
-// have to download the Firebase SDK. This key only identifies the project; it
-// is public by design and grants no access by itself.
-const API_KEY = "AIzaSyCPWnDjFlfA9RcskBylO4_jVSlKy04HGwU";
+// have to download the Firebase SDK.
 
 export class IdentityError extends Error {}
 
 async function call(method: string, body: Record<string, unknown>) {
   const response = await fetch(
-    `https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${API_KEY}`,
+    `https://identitytoolkit.googleapis.com/v1/accounts:${method}?key=${firebaseConfig.apiKey}`,
     {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -34,3 +34,24 @@ export const signInWithCustomToken = async (token: string) =>
 
 export const sendPasswordReset = (email: string) =>
   call("sendOobCode", { requestType: "PASSWORD_RESET", email });
+
+/** Whether Google sign-in is switched on in Firebase. Checked every 5 minutes. */
+export async function isGoogleSignInOn() {
+  try {
+    const response = await fetch(
+      `https://identitytoolkit.googleapis.com/v1/accounts:createAuthUri?key=${firebaseConfig.apiKey}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          providerId: "google.com",
+          continueUri: `https://${firebaseConfig.authDomain}`,
+        }),
+        next: { revalidate: 300 },
+      }
+    );
+    return response.ok;
+  } catch {
+    return false;
+  }
+}

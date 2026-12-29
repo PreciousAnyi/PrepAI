@@ -43,13 +43,13 @@ export async function removeExpiredGuests() {
     // The query already guarantees this; deleting is worth a second check.
     if (!guest.id.startsWith("guest_")) continue;
 
-    const [interviews, feedback] = await Promise.all(
-      ["interviews", "feedback"].map((name) =>
+    const owned = await Promise.all(
+      ["interviews", "feedback", "codingRounds"].map((name) =>
         db.collection(name).where("userId", "==", guest.id).get()
       )
     );
     const batch = db.batch();
-    [...interviews.docs, ...feedback.docs].forEach((doc) => batch.delete(doc.ref));
+    owned.forEach(({ docs }) => docs.forEach((doc) => batch.delete(doc.ref)));
     batch.delete(guest.ref);
     await batch.commit();
     await auth.deleteUser(guest.id).catch(() => {});

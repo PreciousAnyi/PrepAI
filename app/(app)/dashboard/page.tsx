@@ -1,10 +1,10 @@
-import { FileText, Mic, Plus } from "lucide-react";
+import { Code, FileText, Mic, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Image from "next/image";
 import Link from "next/link";
 
 import { ScoreTrend } from "@/components/score-trend";
-import { getMyAttempts, getMyInterviews } from "@/lib/data";
+import { getMyAttempts, getMyCodingRounds, getMyInterviews } from "@/lib/data";
 import { requireUser } from "@/lib/session";
 import { buttonClass, formatDate, scoreColour } from "@/lib/styles";
 
@@ -95,6 +95,7 @@ function InterviewRow({ interview, attempts }: { interview: Interview; attempts:
           {interview.level}, {interview.type.toLowerCase()}, {interview.questions.length}{" "}
           {interview.questions.length === 1 ? "question" : "questions"}
           {interview.tailored && ", from a job advert"}
+          {interview.fromCv && ", from your CV"}
         </p>
         <p className="mt-1 text-sm text-soft">
           {[interview.techstack.join(", "), formatDate(interview.createdAt)]
@@ -127,7 +128,11 @@ function InterviewRow({ interview, attempts }: { interview: Interview; attempts:
 
 export default async function DashboardPage() {
   const user = await requireUser();
-  const [interviews, attempts] = await Promise.all([getMyInterviews(), getMyAttempts()]);
+  const [interviews, attempts, codingRounds] = await Promise.all([
+    getMyInterviews(),
+    getMyAttempts(),
+    getMyCodingRounds(),
+  ]);
 
   return (
     <>
@@ -144,10 +149,16 @@ export default async function DashboardPage() {
               : "Create your first interview. It takes about a minute."}
           </p>
         </div>
-        <Link href="/create-interview" className={buttonClass()}>
-          <Plus className="size-5" aria-hidden />
-          New interview
-        </Link>
+        <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
+          <Link href="/coding" className={buttonClass("secondary")}>
+            <Code className="size-5" aria-hidden />
+            Coding round
+          </Link>
+          <Link href="/create-interview" className={buttonClass()}>
+            <Plus className="size-5" aria-hidden />
+            New interview
+          </Link>
+        </div>
       </div>
 
       {attempts.length > 0 && <Progress attempts={attempts} />}
@@ -168,6 +179,37 @@ export default async function DashboardPage() {
           <Image src="/bot.png" alt="" width={140} height={140} />
           <p className="mt-4 text-soft">Nothing here yet. Your interviews will show up in this list.</p>
         </div>
+      )}
+
+      {codingRounds.length > 0 && (
+        <section className="mt-12">
+          <h2 className="mb-4 text-xl">Your coding rounds</h2>
+          <ul className="panel divide-y divide-line">
+            {codingRounds.map(({ id, title, topic, level, review }) => (
+              <li key={id}>
+                <Link
+                  href={`/coding/${id}`}
+                  className="flex items-center justify-between gap-4 rounded-2xl p-5 hover:bg-raised"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold break-words">{title}</span>
+                    <span className="text-soft">
+                      {level}, {topic.toLowerCase()}
+                    </span>
+                  </span>
+                  {review ? (
+                    <span className={`font-sora text-xl font-semibold ${scoreColour(review.score)}`}>
+                      <span className="sr-only">Score: </span>
+                      {review.score}
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-soft">Not handed in</span>
+                  )}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
     </>
   );

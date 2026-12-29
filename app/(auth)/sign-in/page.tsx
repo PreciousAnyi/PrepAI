@@ -3,13 +3,16 @@ import Link from "next/link";
 
 import { SignInForm } from "@/components/auth-forms";
 import { DemoButton } from "@/components/demo-button";
+import { GoogleButton } from "@/components/google-button";
+import { isGoogleSignInOn } from "@/firebase/identity";
 
 export const metadata: Metadata = { title: "Log in" };
 
-export default function SignInPage() {
+export default async function SignInPage() {
   return (
     <>
       <h1 className="mb-8 text-3xl">Welcome back</h1>
+      {(await isGoogleSignInOn()) && <GoogleButton />}
       <SignInForm />
       <p className="mt-6 text-soft">
         New here?{" "}
