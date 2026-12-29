@@ -26,11 +26,29 @@ interface Interview {
   finalized: boolean;
 }
 
+interface TranscriptMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+interface CreateInterviewParams {
+  role: string;
+  type: string;
+  level: string;
+  techstack: string;
+  amount: string | number;
+  brandLogo?: string | null;
+}
+
+type ActionResult = { success: true } | { success: false; message: string };
+
+type LiveTokenResult =
+  | { success: true; token: string; model: string }
+  | { success: false; message: string };
+
 interface CreateFeedbackParams {
   interviewId: string;
-  userId: string;
-  transcript: { role: string; content: string }[];
-  feedbackId?: string;
+  transcript: TranscriptMessage[];
 }
 
 interface User {
@@ -54,11 +72,8 @@ interface InterviewCardProps {
 
 interface AgentProps {
   userName: string;
-  userId?: string;
   interviewId?: string;
-  feedbackId?: string;
   type: "generate" | "interview";
-  questions?: string[];
   profileImageUrl: string;
   interviewLevel?: string;
   interviewType?: string;
@@ -69,16 +84,6 @@ interface AgentProps {
 interface RouteParams {
   params: Promise<Record<string, string>>;
   searchParams: Promise<Record<string, string>>;
-}
-
-interface GetFeedbackByInterviewIdParams {
-  interviewId: string;
-  userId: string;
-}
-
-interface GetLatestInterviewsParams {
-  userId: string;
-  limit?: number;
 }
 
 interface SignInParams {

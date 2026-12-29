@@ -2,116 +2,126 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import React, { useEffect, useState } from "react";
-import { vapi } from "@/lib/vapi.sdk";
-import { interviewer } from "@/constants";
+import React, { useEffect, useRef, useState } from "react";
 import { createFeedback } from "@/lib/actions/general.action";
+import { createInterview } from "@/lib/actions/interview.action";
+import { createLiveToken } from "@/lib/actions/live.action";
+import { CallError, LiveCall } from "@/lib/liveCall";
 import { cn, getLevelBg, getTypeBg } from "@/lib/utils";
+
+type CallStatus =
+  | "INACTIVE"
+  | "CONNECTING"
+  | "ACTIVE"
+  | "SAVING" // the call is over and feedback is being written
+  | "SAVE_FAILED";
+
+const buttonText: Record<CallStatus, string> = {
+  INACTIVE: "Begin Interview",
+  CONNECTING: "Connecting...",
+  ACTIVE: "Leave Interview",
+  SAVING: "Preparing your feedback...",
+  SAVE_FAILED: "Try feedback again",
+};
 
 const Agent = ({
   userName,
-  userId,
   interviewId,
   interviewType,
   interviewLevel,
   interviewRole,
-  feedbackId,
   type,
-  questions,
   profileImageUrl,
 }: AgentProps) => {
-  enum CallStatus {
-    INACTIVE = "INACTIVE",
-    CONNECTING = "CONNECTING",
-    ACTIVE = "ACTIVE",
-    FINISHED = "FINISHED",
-  }
-
   const router = useRouter();
-  const [callStatus, setCallStatus] = useState<CallStatus>(CallStatus.INACTIVE);
-  const [messages, setMessages] = useState<SavedMessage[]>([]);
+  const callRef = useRef<LiveCall | null>(null);
+  const [callStatus, setCallStatus] = useState<CallStatus>("INACTIVE");
+  const [messages, setMessages] = useState<TranscriptMessage[]>([]);
   const [isSpeaking, setIsSpeaking] = useState(false);
-  const [lastMessage, setLastMessage] = useState<string>("");
+  const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
-    const onCallStart = () => setCallStatus(CallStatus.ACTIVE);
-    const onCallEnd = () => setCallStatus(CallStatus.FINISHED);
-    const onMessage = (message: Message) => {
-      if (message.type === "transcript" && message.transcriptType === "final") {
-        setMessages((prev) => [
-          ...prev,
-          { role: message.role, content: message.transcript },
-        ]);
-      }
-    };
-    const onSpeechStart = () => setIsSpeaking(true);
-    const onSpeechEnd = () => setIsSpeaking(false);
-    const onError = (error: Error) => console.log("Error:", error);
+  // Hang up if the user leaves the page mid-call.
+  useEffect(() => () => callRef.current?.abandon(), []);
 
-    vapi.on("call-start", onCallStart);
-    vapi.on("call-end", onCallEnd);
-    vapi.on("message", onMessage);
-    vapi.on("speech-start", onSpeechStart);
-    vapi.on("speech-end", onSpeechEnd);
-    vapi.on("error", onError);
+  const saveFeedback = async (transcript: TranscriptMessage[]) => {
+    setError(null);
+    setCallStatus("SAVING");
+    const result = await createFeedback({
+      interviewId: interviewId!,
+      transcript,
+    }).catch(() => ({
+      success: false as const,
+      message: "We couldn't prepare your feedback. Please try again.",
+    }));
 
-    return () => {
-      vapi.off("call-start", onCallStart);
-      vapi.off("call-end", onCallEnd);
-      vapi.off("message", onMessage);
-      vapi.off("speech-start", onSpeechStart);
-      vapi.off("speech-end", onSpeechEnd);
-      vapi.off("error", onError);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (messages.length > 0)
-      setLastMessage(messages[messages.length - 1].content);
-
-    const handleGenerateFeedback = async () => {
-      if (!interviewId) return console.error("interviewId is required.");
-      const { success, feedbackId: id } = await createFeedback({
-        interviewId,
-        userId: userId!,
-        transcript: messages,
-        feedbackId,
-      });
-
-      router.push(
-        success && id ? `/create-interview/${interviewId}/feedback` : "/"
-      );
-    };
-
-    if (callStatus === CallStatus.FINISHED) {
-      type === "generate" ? router.push("/") : handleGenerateFeedback();
+    if (result.success) {
+      router.push(`/create-interview/${interviewId}/feedback`);
+    } else {
+      setError(result.message);
+      setCallStatus("SAVE_FAILED");
     }
-  }, [messages, callStatus, feedbackId, interviewId, router, type, userId]);
+  };
+
+  const handleCallEnd = (transcript: TranscriptMessage[]) => {
+    if (type === "generate") return router.push("/");
+
+    if (transcript.some((message) => message.role === "user")) {
+      void saveFeedback(transcript);
+    } else {
+      setCallStatus("INACTIVE");
+      setError(
+        "The interview ended before we heard an answer, so there is no feedback yet."
+      );
+    }
+  };
 
   const handleCall = async () => {
-    setCallStatus(CallStatus.CONNECTING);
-    if (type === "generate") {
-      await vapi.start(process.env.NEXT_PUBLIC_VAPI_WORKFLOW_ID!, {
-        variableValues: { username: userName, userid: userId },
-      });
-    } else {
-      const formattedQuestions =
-        questions?.map((q) => `- ${q}`).join("\n") || "";
-      await vapi.start(interviewer, {
-        variableValues: { questions: formattedQuestions },
-      });
+    setError(null);
+    setMessages([]);
+    setCallStatus("CONNECTING");
+
+    const call = new LiveCall({
+      getToken: () =>
+        createLiveToken(
+          type === "generate"
+            ? { type }
+            : { type, interviewId: interviewId! }
+        ),
+      onTool: async (name, args) =>
+        name === "create_interview"
+          ? { ...(await createInterview(args as unknown as CreateInterviewParams)) }
+          : { success: false, message: "Unknown tool" },
+      onTranscript: setMessages,
+      onSpeaking: setIsSpeaking,
+      onEnd: handleCallEnd,
+    });
+    callRef.current = call;
+
+    try {
+      await call.start();
+      setCallStatus("ACTIVE");
+    } catch (error) {
+      if (callRef.current !== call) return;
+      console.error("Could not start the call:", error);
+      setCallStatus("INACTIVE");
+      setError(
+        error instanceof CallError
+          ? error.message
+          : /quota|exhausted|rate limit/i.test(String(error))
+          ? "PrepAI has reached its free limit for now. Please try again later."
+          : "We couldn't start the call. Please try again."
+      );
     }
   };
 
-  const handleDisconnect = () => {
-    setCallStatus(CallStatus.FINISHED);
-    vapi.stop();
+  const handleClick = () => {
+    if (callStatus === "ACTIVE") callRef.current?.stop();
+    else if (callStatus === "SAVE_FAILED") void saveFeedback(messages);
+    else void handleCall();
   };
 
-  interface SavedMessage {
-    role: "user" | "system" | "assistant";
-    content: string;
-  }
+  const isBusy = callStatus === "CONNECTING" || callStatus === "SAVING";
+  const lastMessage = messages[messages.length - 1]?.content ?? "";
 
   return (
     <div className="px-4 sm:px-10 md:px-16 lg:px-24 xl:px-[100px] pt-16 md:pt-[72px]">
@@ -188,44 +198,52 @@ const Agent = ({
         </div>
       </div>
 
-      <div className="flex px-3 md:px-10 lg:px-48 font-redhat font-normal text-base md:text-xl text-[#D6E0FF] justify-center items-center w-full h-20 bg-surface-card border border-[#303030] rounded-2xl">
+      <div className="flex px-3 md:px-10 lg:px-48 py-4 font-redhat font-normal text-base md:text-xl text-[#D6E0FF] justify-center items-center w-full min-h-20 bg-surface-card border border-[#303030] rounded-2xl">
         <p
-          key={lastMessage}
+          key={messages.length}
           className={cn(
             "transition-opacity duration-500 opacity-0",
             "animate-fadeIn opacity-100"
           )}
         >
-          {lastMessage}
+          {lastMessage ||
+            (type === "generate"
+              ? `Hi ${userName}, tell PrepAI what interview you want to practise.`
+              : "Find a quiet place, then begin when you're ready.")}
         </p>
       </div>
+
+      {error && (
+        <p role="alert" className="pt-6 text-center font-redhat text-red-400">
+          {error}
+        </p>
+      )}
 
       <div className="flex w-full justify-center pt-8">
         <button
           type="button"
-          disabled={callStatus === "CONNECTING"}
-          onClick={
-            callStatus === "ACTIVE"
-              ? handleDisconnect
-              : callStatus === "INACTIVE"
-              ? handleCall
-              : undefined
-          }
+          disabled={isBusy}
+          onClick={handleClick}
           className={`text-white cursor-pointer font-medium text-lg px-8 py-4 rounded-full transition-colors duration-300 ${
             callStatus === "ACTIVE"
               ? "bg-[#EB5757]"
-              : callStatus === "CONNECTING"
+              : isBusy
               ? "bg-gray-500 cursor-not-allowed"
               : "bg-green-500"
           }`}
         >
-          {callStatus === "CONNECTING"
-            ? "Connecting..."
-            : callStatus === "ACTIVE"
-            ? "Leave Interview"
-            : "Begin Interview"}
+          {type === "generate" && callStatus === "INACTIVE"
+            ? "Start Talking"
+            : type === "generate" && callStatus === "ACTIVE"
+            ? "End Call"
+            : buttonText[callStatus]}
         </button>
       </div>
+
+      <p className="pt-4 text-center font-redhat text-sm text-[#B3B3B3]">
+        PrepAI uses Google Gemini. Google may use what you say to improve its
+        products, so please don&apos;t share private information.
+      </p>
     </div>
   );
 };

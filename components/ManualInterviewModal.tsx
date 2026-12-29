@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import TextInput from "@/components/TextInput";
 import Button from "@/components/Button";
 import {
@@ -12,19 +12,11 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Upload } from "react-feather";
-import { getCurrentUser } from "@/lib/actions/auth.action";
+import { createInterview } from "@/lib/actions/interview.action";
 
 interface ManualInterviewModalProps {
   onClose: () => void;
-  onSubmit: (data: {
-    role: string;
-    type: string;
-    level: string;
-    brandLogo: string | null;
-    techStack: string;
-    amount: string;
-    userId: string | null;
-  }) => void;
+  onSubmit: () => void;
 }
 
 const ManualInterviewModal: React.FC<ManualInterviewModalProps> = ({
@@ -37,19 +29,12 @@ const ManualInterviewModal: React.FC<ManualInterviewModalProps> = ({
   const [type, setType] = useState("Technical");
   const [level, setLevel] = useState("Junior");
   const [brandLogo, setBrandLogo] = useState<File | null>(null);
-  const [userId, setUserId] = useState<string | null>(null); 
+  const [error, setError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  useEffect(() => {
-    const fetchUser = async () => {
-      const user = await getCurrentUser();
-      setUserId(user?.id ?? null); 
-    };
-    fetchUser();
-  }, []); 
 
   const handleSubmit = async () => {
     setIsSubmitting(true);
+    setError(null);
     try {
       // Upload brandLogo to Cloudinary if it exists
       let brandLogoUrl = null;
@@ -77,45 +62,20 @@ const ManualInterviewModal: React.FC<ManualInterviewModalProps> = ({
         }
       }
 
-      // Send the form data along with the Cloudinary URL to your API
-      const response = await fetch('https://prep-ai-nine.vercel.app/api/vapi/generate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          type,
-          role,
-          level,
-          techstack: techStack,
-          amount,
-          userid: userId,
-          brandLogo: brandLogoUrl, // Send the Cloudinary URL
-        }),
+      const result = await createInterview({
+        type,
+        role,
+        level,
+        techstack: techStack,
+        amount,
+        brandLogo: brandLogoUrl,
       });
 
-      if (!response.ok) {
-        throw new Error(`Error: ${response.statusText}`);
-      }
-
-      const data = await response.json();
-
-      if (data.success) {
-        console.log('Interview created successfully');
-        onSubmit({
-          role,
-          type,
-          level,
-          brandLogo: brandLogoUrl, // Send the Cloudinary URL
-          techStack,
-          amount,
-          userId,
-        });
-      } else {
-        console.error('Failed to create interview', data.error);
-      }
+      if (result.success) onSubmit();
+      else setError(result.message);
     } catch (error) {
-      console.error('Error submitting interview:', error);
+      console.error("Error submitting interview:", error);
+      setError("We couldn't create your interview. Please try again.");
     } finally {
       setIsSubmitting(false);
     }
@@ -237,6 +197,12 @@ const ManualInterviewModal: React.FC<ManualInterviewModalProps> = ({
             }
           />
         </div>
+
+        {error && (
+          <p role="alert" className="text-red-400 font-redhat text-sm">
+            {error}
+          </p>
+        )}
 
         <Button
           text={isSubmitting ? "Creating..." : "Create Interview"}

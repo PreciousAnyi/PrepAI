@@ -6,7 +6,7 @@ import InterviewBtn from "@/components/InterviewBtn";
 import InterviewCard from "@/components/InterviewCard";
 import ManualInterviewModal from "@/components/ManualInterviewModal";
 import { getCurrentUser } from "@/lib/actions/auth.action";
-import { getFeedbackByInterviewId, getInterviewsByUserId } from "@/lib/actions/general.action";
+import { getLatestFeedback, getMyInterviews } from "@/lib/actions/general.action";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useState } from "react";
@@ -28,16 +28,13 @@ const Homepage = () => {
   if (!currentUser || !currentUser.id) return; // Exit early if no user
   setUser(currentUser);
 
-  const interviews = await getInterviewsByUserId(currentUser.id);
-  if (!interviews || interviews.length === 0) return;
+  const interviews = await getMyInterviews();
+  if (interviews.length === 0) return;
 
   const interviewsWithFeedback = await Promise.all(
     interviews.map(async (interview) => {
       // Ensure interview.id exists
-      const feedback = await getFeedbackByInterviewId({
-        interviewId: interview.id!, // use ! to assert it's defined
-        userId: currentUser.id,
-      });
+      const feedback = await getLatestFeedback(interview.id!); // use ! to assert it's defined
 
       return {
         ...interview,
@@ -160,10 +157,7 @@ const Homepage = () => {
               setModalType("initial");
               setIsModalOpen(false);
             }}
-            onSubmit={async (data) => {
-              // Add the new interview data
-              console.log("Manual interview data:", data);
-              // Here, you might want to send the data to the backend
+            onSubmit={async () => {
               await fetchData(); // Refetch the interviews
               setIsModalOpen(false);
               setModalType("initial");

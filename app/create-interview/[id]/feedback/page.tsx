@@ -3,7 +3,7 @@
 import React from 'react';
 import { redirect } from 'next/navigation';
 import { AlertCircle, ArrowLeft } from 'lucide-react';
-import { getFeedbackByInterviewId, getInterviewById } from '@/lib/actions/general.action';
+import { getLatestFeedback, getInterviewById } from '@/lib/actions/general.action';
 import { getCurrentUser } from '@/lib/actions/auth.action';
 import FeedbackClientComponent from '@/components/FeedbackClientComponent';
 
@@ -20,10 +20,7 @@ const InterviewFeedbackPage = async ({ params }: RouteParams) => {
   const interview = await getInterviewById(id);
   if (!interview) redirect('/');
 
-  const feedback = await getFeedbackByInterviewId({
-    interviewId: id,
-    userId: user.id,
-  });
+  const feedback = await getLatestFeedback(id);
 
   if (!feedback) {
     return (
