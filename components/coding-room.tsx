@@ -170,7 +170,8 @@ export function CodingRoom({ task, solution }: Props) {
   return (
     <>
       <div className="grid gap-8 lg:grid-cols-[1fr_1.35fr]">
-        <div>
+        {/* Without min-w-0, a long example makes the page wider than a phone. */}
+        <div className="min-w-0">
           <h1 className="text-2xl break-words sm:text-3xl">{task.title}</h1>
           <p className="mt-2 text-soft">
             {task.level}, {task.topic.toLowerCase()}, JavaScript
