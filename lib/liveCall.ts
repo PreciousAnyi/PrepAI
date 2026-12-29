@@ -12,7 +12,7 @@ interface LiveCallOptions {
   onTranscript: (messages: TranscriptMessage[]) => void;
   onSpeaking: (speaking: boolean) => void;
   /** Called once, when a call that had started is over. */
-  onEnd: (messages: TranscriptMessage[]) => void;
+  onEnd: (messages: TranscriptMessage[], seconds: number) => void;
 }
 
 /** An error whose message can be shown to the person on the call. */
@@ -26,6 +26,15 @@ const fromBase64 = (data: string) => {
   return new Int16Array(bytes.buffer, 0, bytes.length >> 1);
 };
 
+/** How loud a sound is right now, from 0 to 1. */
+const loudness = (analyser?: AnalyserNode) => {
+  if (!analyser) return 0;
+  const samples = new Float32Array(analyser.fftSize);
+  analyser.getFloatTimeDomainData(samples);
+  const power = samples.reduce((sum, sample) => sum + sample * sample, 0);
+  return Math.min(1, Math.sqrt(power / samples.length) * 5);
+};
+
 /** One voice call between the browser and Gemini Live. */
 export class LiveCall {
   private context?: AudioContext;
@@ -34,6 +43,10 @@ export class LiveCall {
   private playing = new Set<AudioBufferSourceNode>();
   private playAt = 0;
   private messages: TranscriptMessage[] = [];
+  private voiceOut?: AnalyserNode;
+  private voiceIn?: AnalyserNode;
+  private startedAt = 0;
+  private muted = false;
   private started = false;
   private closed = false;
   private hangUpWhenQuiet = false;
@@ -45,6 +58,9 @@ export class LiveCall {
     try {
       this.context = new AudioContext();
       void this.context.resume();
+      this.voiceOut = this.context.createAnalyser();
+      this.voiceOut.fftSize = 512;
+      this.voiceOut.connect(this.context.destination);
 
       this.stream = await this.openMicrophone();
       this.throwIfClosed();
@@ -74,12 +90,24 @@ export class LiveCall {
       this.throwIfClosed();
 
       this.started = true;
+      this.startedAt = Date.now();
       this.sendMicrophone();
       session.sendRealtimeInput({ text: "Hello, I'm here and ready to start." });
     } catch (error) {
       this.release();
       throw error;
     }
+  }
+
+  setMuted(muted: boolean) {
+    this.muted = muted;
+  }
+
+  getLevels() {
+    return {
+      interviewer: loudness(this.voiceOut),
+      candidate: this.muted ? 0 : loudness(this.voiceIn),
+    };
   }
 
   /** Ends the call because the person asked to. */
@@ -118,11 +146,16 @@ export class LiveCall {
     const worklet = new AudioWorkletNode(this.context!, "mic-processor");
     worklet.port.onmessage = ({ data }: MessageEvent<ArrayBuffer>) => {
       if (this.closed) return;
+      // Send silence when muted: Google hangs up if nothing arrives for a while.
+      if (this.muted) new Uint8Array(data).fill(0);
       this.session?.sendRealtimeInput({
         audio: { data: toBase64(data), mimeType: "audio/pcm;rate=16000" },
       });
     };
     // Connected to the output (it stays silent) so every browser runs it.
+    this.voiceIn = this.context!.createAnalyser();
+    this.voiceIn.fftSize = 512;
+    source.connect(this.voiceIn);
     source.connect(worklet).connect(this.context!.destination);
   }
 
@@ -184,7 +217,7 @@ export class LiveCall {
 
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.connect(context.destination);
+    source.connect(this.voiceOut!);
     // A small head start hides gaps between the pieces.
     this.playAt = Math.max(this.playAt, context.currentTime + 0.05);
     source.start(this.playAt);
@@ -220,7 +253,7 @@ export class LiveCall {
     if (!this.started) return;
     this.started = false;
     this.release();
-    this.options.onEnd(this.messages);
+    this.options.onEnd(this.messages, (Date.now() - this.startedAt) / 1000);
   }
 
   private release() {

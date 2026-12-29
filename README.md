@@ -1,36 +1,49 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PrepAI
 
-## Getting Started
+Practise a real job interview out loud with an AI interviewer, then get coaching on every answer.
 
-First, run the development server:
+**Live:** https://prep-ai-nine.vercel.app (try it without an account)
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+## What it does
+
+- **Live voice interviews** with Gemini Live. It listens, asks follow-ups, and stops when you interrupt.
+- **Questions from the actual job.** Fill in a short form, paste a job advert, or set it up by voice.
+- **A coaching report** with a stronger version of each answer, filler words, talk time and a full transcript.
+- **Progress over time**, with the one skill to work on next.
+
+## How it works
+
+```
+Browser ── asks for a pass ──▶ Server action ── checks session, owner, daily limit ──▶ Gemini
+   │                                                                                     │
+   ◀──────────────────────────── one-use pass ◀──────────────────────────────────────────┘
+   │
+   └── 16 kHz audio over WebSocket ◀──▶ Gemini Live
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- **The API key never reaches the browser.** The pass works once, and the model, instructions and tools are fixed inside it.
+- **No Firebase code in the browser.** Sign-in runs on the server and sets an httpOnly session cookie.
+- **Every read and write checks the owner** (`lib/data.ts`).
+- **Daily limits** are counted in a Firestore transaction (`lib/usage.ts`), so one person can't use up the free tier.
+- **AI output is checked against a schema** before it is saved. Delivery facts are counted in code (`lib/delivery.ts`).
+- **Guests** get a private demo that is deleted after a day (`lib/guest.ts`).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Built with Next.js 15, React 19, TypeScript, Tailwind CSS 4, Firebase and the Google Gen AI SDK.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Run it
 
-## Learn More
+```bash
+npm install
+npm run dev
+```
 
-To learn more about Next.js, take a look at the following resources:
+Create `.env.local` with:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+| Name | What it is |
+| --- | --- |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | From Google AI Studio |
+| `FIREBASE_PROJECT_ID`, `FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY` | Firebase service account |
+| `NEXT_PUBLIC_CLOUDINARY_CLOUD_NAME`, `NEXT_PUBLIC_CLOUDINARY_UPLOAD_PRESET` | For profile pictures and logos |
+| `GEMINI_TEXT_MODEL`, `GEMINI_LIVE_MODEL`, `VOICE_CALLS_PER_DAY` | Optional overrides |
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Check it with `npm run lint`, `npm run typecheck` and `npm test`.

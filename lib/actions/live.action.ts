@@ -8,9 +8,10 @@ import {
   type LiveConnectConfig,
 } from "@google/genai";
 
-import { getCurrentUser } from "@/lib/actions/auth.action";
-import { getInterviewById } from "@/lib/actions/general.action";
+import { getInterview } from "@/lib/data";
 import { friendlyGeminiError, getGemini, LIVE_MODEL } from "@/lib/gemini";
+import { getCurrentUser } from "@/lib/session";
+import { returnUse, takeUse } from "@/lib/usage";
 
 const interviewerPrompt = (interview: Interview) => `You are a professional job interviewer conducting a real-time voice interview with a candidate for a ${interview.level} ${interview.role} position. Your goal is to assess their qualifications, motivation, and fit for the role.
 
@@ -27,7 +28,7 @@ When all the questions are done, thank the candidate, tell them their feedback w
 
 const creatorPrompt = (name: string) => `You are PrepAI's friendly assistant. You help ${name} set up a practice job interview by voice.
 
-Greet them by name, then find out these things, asking one short question at a time:
+Greet them, then find out these things, asking one short question at a time:
 1. The job role they want to practise for.
 2. Whether the interview should be technical or non-technical.
 3. Their level: junior, mid-level or senior.
@@ -35,7 +36,7 @@ Greet them by name, then find out these things, asking one short question at a t
 5. How many questions they want, from 1 to 15.
 
 Then briefly repeat the details back. Once they confirm, say you are creating it now and call create_interview.
-If it succeeds, tell them their interview is ready on the home page, say goodbye, and then call end_interview. If it fails, apologise, tell them the reason, and offer to try again.
+If it succeeds, tell them their interview is ready and will open next, say goodbye, and then call end_interview. If it fails, apologise, tell them the reason, and offer to try again.
 Keep every response short and natural, because this is a voice conversation.`;
 
 const endInterview: FunctionDeclaration = {
@@ -74,18 +75,21 @@ export async function createLiveToken(
   params: { type: "generate" } | { type: "interview"; interviewId: string }
 ): Promise<LiveTokenResult> {
   const user = await getCurrentUser();
-  if (!user) return { success: false, message: "Please sign in again." };
+  if (!user) return { success: false, message: "Please log in again." };
 
-  let systemInstruction = creatorPrompt(user.name);
+  let systemInstruction = creatorPrompt(user.isGuest ? "the user" : user.name);
   let functionDeclarations = [createInterviewTool, endInterview];
 
   if (params.type === "interview") {
-    const interview = await getInterviewById(params.interviewId);
+    const interview = await getInterview(params.interviewId);
     if (!interview)
       return { success: false, message: "We couldn't find this interview." };
     systemInstruction = interviewerPrompt(interview);
     functionDeclarations = [endInterview];
   }
+
+  const limit = await takeUse(user, "call");
+  if (limit) return { success: false, message: limit };
 
   const config: LiveConnectConfig = {
     responseModalities: [Modality.AUDIO],
@@ -113,7 +117,8 @@ export async function createLiveToken(
 
     return { success: true, token: token.name, model: LIVE_MODEL };
   } catch (error) {
-    console.error("Error creating live token:", error);
+    console.error("Could not create a voice pass:", error);
+    await returnUse(user, "call").catch(() => {});
     return {
       success: false,
       message: friendlyGeminiError(
